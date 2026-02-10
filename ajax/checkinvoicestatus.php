@@ -18,7 +18,7 @@
  */
 
 /**
- *       \file       htdocs/pdpconnectfr/ajax/document.php
+ *       \file       htdocs/pdpconnectfr/ajax/checkinvoicestatus.php
  *       \brief      File to return Ajax response on document list request
  */
 
@@ -104,7 +104,7 @@ if (!$user->hasRight('pdpconnectfr', 'document', 'write')) {
  * View
  */
 
-dol_syslog("Call ajax pdpconnectfr/ajax/document.php");
+dol_syslog("Call ajax pdpconnectfr/ajax/checkinvoicestatus.php");
 $langs->load('pdpconnectfr@pdpconnectfr');
 
 top_httphead();
@@ -142,6 +142,7 @@ if ($objectRef) {
 	}
 
 	// make a call to get validation result from PDP
+	// TODO: Move this code to a method in the provider class to avoid breaking the abstraction principle.
 	require_once "../class/providers/PDPProviderManager.class.php";
 	$PDPManager = new PDPProviderManager($db);
 	$provider = $PDPManager->getProvider(getDolGlobalString('PDPCONNECTFR_PDP'));

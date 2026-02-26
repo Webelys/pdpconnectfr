@@ -36,7 +36,12 @@ require_once DOL_DOCUMENT_ROOT . '/core/lib/admin.lib.php';
  */
 class EsalinkPDPProvider extends AbstractPDPProvider
 {
-    /**
+	/**
+	 * @var string		Name
+	 */
+    var $name = 'ESALINK';
+
+	/**
      * Constructor
      *
      */
@@ -87,7 +92,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
 
 		// E-Invoice ID
 		$item = $formSetup->newItem($prefix . 'ROUTING_ID');
-		$item->helpText = $langs->transnoentities($prefix . 'ROUTING_ID_HELP');
+		$item->helpText = $langs->transnoentities($prefix . 'PDPCONNECTFR_ROUTING_ID_HELP');
 		$item->fieldAttr['placeholder'] = $mysoc->idprof1;
 		$item->fieldParams['isMandatory'] = 0;
 		$item->cssClass = 'minwidth300';
@@ -157,23 +162,29 @@ class EsalinkPDPProvider extends AbstractPDPProvider
     /**
      * Validate configuration parameters before API calls.
      *
-     * @return bool True if configuration is valid.
+     * @param 	int		$mode 	0 check that user/pass is set, 1 check that token is set
+     * @return 	bool 			True if configuration is valid.
      */
-    public function validateConfiguration()
+    public function validateConfiguration($mode = 1)
     {
         global $langs;
+
         $error = array();
-        if (empty($this->config['username'])) {
-            $error[] = $langs->trans('UsernameIsRequired');
+        if ($mode == 0) {
+	        if (empty($this->config['username'])) {
+	            $error[] = $langs->trans('UsernameIsRequired');
+	        }
+	        if (empty($this->config['password'])) {
+	            $error[] = $langs->trans('PasswordIsRequired');
+	        }
+        } elseif ($mode == 1) {
+	        if (empty($this->config['api_key'])) {
+	            $error[] = $langs->trans('ApiKeyIsRequired');
+	        }
         }
-        if (empty($this->config['password'])) {
-            $error[] = $langs->trans('PasswordIsRequired');
-        }
-        if (empty($this->config['api_key'])) {
-            $error[] = $langs->trans('ApiKeyIsRequired');
-        }
+
         if (!empty($error)) {
-            $this->errors[] = $langs->trans("CheckEsalinkPdpConfiguration");
+            $this->errors[] = $langs->trans("CheckPdpConfiguration");
             $this->errors = array_merge($this->errors, $error);
         }
         return empty($error);
@@ -192,7 +203,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
             'password' => $this->config['password']
         ));
 
-        $response = $this->callApi("token", "POSTALREADYFORMATED", $param);
+        $response = $this->callApi("token", "POSTALREADYFORMATED", $param, [], 'get_access_token');
 
         $status_code = $response['status_code'];
 		$body = $response['response'];
@@ -205,7 +216,6 @@ class EsalinkPDPProvider extends AbstractPDPProvider
             $this->errors[] = $langs->trans("FailedToRetrieveAccessToken");
             return null;
         }
-
     }
 
     /**
@@ -214,12 +224,12 @@ class EsalinkPDPProvider extends AbstractPDPProvider
      * @return string|null New access token or null on failure.
      */
     public function refreshAccessToken() {
-        // No route to refresh token for Esalink PDP provider so we get a new one
+        // No route to refresh token for PDP provider so we get a new one
         return $this->getAccessToken();
     }
 
     /**
-     * Perform a health check call for Esalink PDP provider.
+     * Perform a health check call for PDP provider.
      *
      * @return array Contains 'status' (bool) and 'message' (string)
      */
@@ -486,7 +496,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
         global $conf, $user;
 
         // Validate configuration
-        if (!$this->validateConfiguration()) {
+        if (!$this->validateConfiguration(($callType == 'get_access_token') ? 0 : 1)) {
             return array('status_code' => 400, 'response' => $this->errors);
         }
 
@@ -574,7 +584,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
                 $returnarray['id'] = $call->id;
             	$returnarray['call_id'] = $call->call_id;
             } else {
-                dol_syslog(__METHOD__ . " Failed to log API call to Esalink PDP provider: ".$call->error." - ".implode(',', $call->errors), LOG_ERR);
+                dol_syslog(__METHOD__ . " Failed to log API call to PDP provider: ".$call->error." - ".implode(',', $call->errors), LOG_ERR);
             }
         }
 
@@ -582,7 +592,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
 	}
 
     /**
-     * Synchronize flows with EsaLink.
+     * Synchronize flows with Access Point.
      * @param   int   $syncFromDate     Timestamp from which to start synchronization. If 0, begins from epoch (1970-01-01).
      * @param   int   $limit            Maximum number of flows to synchronize. 0 means no limit.
      *
@@ -622,7 +632,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
         dol_syslog(__METHOD__ . " syncFlows start from ".dol_print_date($dateafter, 'standard')." limit ".$limit, LOG_DEBUG);
         dol_syslog(__METHOD__ . " syncFlows start from ".dol_print_date($dateafter, 'standard')." limit ".$limit, LOG_DEBUG, 0, "_pdpconnectfr");
 
-        // If limit is 0, we first need to get the total number of flows to sync because ESALINK set a default limit of 25 if not specified
+        // If limit is 0, we first need to get the total number of flows to sync because set a default limit of 25 if not specified
         if ($limit == 0) {
 			$jsonparams = json_encode($params);
         	$response = $this->callApi($resource, "POST", $jsonparams);
@@ -985,7 +995,7 @@ class EsalinkPDPProvider extends AbstractPDPProvider
                 // TODO This part seems useless:, if invoice ref not found we continue the same way if found
                 $document->fk_element_type = Facture::class;
                 $factureObj = new Facture($this->db);
-                $res = $factureObj->fetch(0, $document->tracking_idref);		// tracking_idref is field trackingId into the CDAR message that contains invoice ref with ESALINK
+                $res = $factureObj->fetch(0, $document->tracking_idref);		// tracking_idref is field trackingId into the CDAR message that contains invoice ref with AP
 
                 if ($res < 0) {
                     return array('res' => -1, 'message' => "Failed to fetch customer invoice for flowId: " . $flowId);
